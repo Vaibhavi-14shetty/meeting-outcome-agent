@@ -1,3 +1,10 @@
+from io import BytesIO
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, UploadFile, File
+from pypdf import PdfReader
+from docx import Document
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -51,3 +58,61 @@ def extract_tasks(body: TranscriptInput):
                 "Check the backend terminal for the underlying error."
             ),
         ) from exc
+
+
+@router.post("/read-file")
+async def read_file(file: UploadFile = File(...)):
+    filename = file.filename or ""
+    extension = Path(filename).suffix.lower()
+
+    supported_extensions = {".txt", ".md", ".pdf", ".docx"}
+
+    if extension not in supported_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Upload TXT, MD, PDF, or DOCX.",
+        )
+
+    content = await file.read()
+
+    if not content:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is empty.",
+        )
+
+    if len(content) > 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="File too large. Maximum size is 1 MB.",
+        )
+
+    try:
+        if extension in {".txt", ".md"}:
+            text = content.decode("utf-8-sig")
+
+        elif extension == ".pdf":
+            reader = PdfReader(BytesIO(content))
+            text = "\n".join(page.extract_text() or "" for page in reader.pages)
+
+        else:
+            document = Document(BytesIO(content))
+            text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+
+            for table in document.tables:
+                for row in table.rows:
+                    text += "\n" + " | ".join(cell.text for cell in row.cells)
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not read this document. Check that it is a valid, text-readable file.",
+        ) from exc
+
+    if not text.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="No readable text was found. Scanned PDFs may require OCR.",
+        )
+
+    return {"filename": filename, "text": text}

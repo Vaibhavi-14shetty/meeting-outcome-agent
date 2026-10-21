@@ -21,3 +21,8 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# SQLite database files
+backend/tasks.db
+backend/*.db-shm
+backend/*.db-wal

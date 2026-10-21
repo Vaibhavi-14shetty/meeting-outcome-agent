@@ -1,5 +1,6 @@
 
 import { useMemo, useState } from "react";
+import Toast from "../components/Toast";
 import {
   CheckCircle2,
   ChevronDown,
@@ -18,7 +19,50 @@ export default function Tasks() {
   const { tasks, updateTaskStatus, deleteTask } = useTasks();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [notification, setNotification] = useState("");
+  const [busyTaskIds, setBusyTaskIds] = useState([]); 
 
+    async function handleStatusChange(task, newStatus) {
+    if (busyTaskIds.includes(task.id) || task.status === newStatus) return;
+
+    setBusyTaskIds((current) => [...current, task.id]);
+    setNotification("");
+
+    try {
+      await updateTaskStatus(task.id, newStatus);
+      setNotification("Task status updated successfully.");
+    } catch {
+      setNotification("Could not update task status. Please try again.");
+    } finally {
+      setBusyTaskIds((current) =>
+        current.filter((id) => id !== task.id)
+      );
+    }
+  }
+
+  async function handleDeleteTask(task) {
+    if (busyTaskIds.includes(task.id)) return;
+
+    const confirmed = window.confirm(
+      "Delete this task? This cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    setBusyTaskIds((current) => [...current, task.id]);
+    setNotification("");
+
+    try {
+      await deleteTask(task.id);
+      setNotification("Task deleted successfully.");
+    } catch {
+      setNotification("Could not delete task. Please try again.");
+    } finally {
+      setBusyTaskIds((current) =>
+        current.filter((id) => id !== task.id)
+      );
+    }
+  }
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -38,6 +82,10 @@ export default function Tasks() {
 
   return (
     <div className="page fade-in">
+      <Toast
+  message={notification}
+  onClose={() => setNotification("")}
+/>
       <section className="page-heading">
         <div className="eyebrow"><ListTodo size={14} /> TASK MANAGEMENT</div>
         <h1>Your action items</h1>
@@ -107,7 +155,10 @@ export default function Tasks() {
                   <span className="sr-only">Update status for {task.task}</span>
                   <select
                     value={task.status}
-                    onChange={(event) => updateTaskStatus(task.id, event.target.value)}
+                    onChange={(event) =>
+  handleStatusChange(task, event.target.value)
+}
+disabled={busyTaskIds.includes(task.id)}
                   >
                     {statuses.map((status) => (
                       <option key={status} value={status}>{status}</option>
@@ -119,11 +170,8 @@ export default function Tasks() {
                 <button
                   type="button"
                   className="icon-button delete-button"
-                  onClick={() => {
-                    if (window.confirm("Delete this task? This cannot be undone.")) {
-                      deleteTask(task.id);
-                    }
-                  }}
+                  onClick={() => handleDeleteTask(task)}
+                  disabled={busyTaskIds.includes(task.id)}
                   title="Delete task"
                   aria-label={`Delete task: ${task.task}`}
                 >

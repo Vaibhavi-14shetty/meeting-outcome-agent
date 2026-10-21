@@ -1,5 +1,6 @@
 
 import { useRef, useState } from "react";
+import Toast from "../components/Toast";
 import {
   AlertCircle,
   ArrowRight,
@@ -12,7 +13,11 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { extractMeetingData, getApiError } from "../api";
+import {
+  extractMeetingData,
+  readTranscriptFile,
+  getApiError,
+} from "../api";
 import { useTasks } from "../context/TaskContext";
 
 const sampleTranscript = `Project planning meeting:
@@ -25,42 +30,81 @@ export default function ExtractMeeting() {
   const [transcript, setTranscript] = useState("");
   const [fileName, setFileName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const fileRef = useRef(null);
   const { addTasks } = useTasks();
+  const [notification, setNotification] = useState("");
 
-  async function handleFileChange(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  
 
-    setError("");
+async function handleFileChange(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
 
-    if (!file.name.toLowerCase().endsWith(".txt")) {
-      setError("Please choose a plain text (.txt) file.");
-      event.target.value = "";
-      return;
-    }
+  setError("");
+  setResult(null);
 
-    if (file.size > 1024 * 1024) {
-      setError("The file is too large. Please use a file under 1 MB.");
-      event.target.value = "";
-      return;
-    }
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  const supportedTypes = ["txt", "md", "pdf", "docx"];
 
-    try {
-      const content = await file.text();
-      setTranscript(content);
-      setFileName(file.name);
-      setResult(null);
-    } catch {
-      setError("Could not read this file. Please try another .txt file.");
-    }
+  if (!supportedTypes.includes(extension)) {
+    setError(
+      "Unsupported file type. Please choose a .txt, .md, .pdf, or .docx file."
+    );
+    event.target.value = "";
+    return;
   }
+
+  if (file.size > 1024 * 1024) {
+    setError("The file is too large. Please choose a file under 1 MB.");
+    event.target.value = "";
+    return;
+  }
+
+  if (file.size === 0) {
+    setError("This file is empty. Please choose a file containing meeting notes.");
+    event.target.value = "";
+    return;
+  }
+
+  try {
+    const data = await readTranscriptFile(file);
+
+    if (typeof data?.text !== "string" || !data.text.trim()) {
+      throw new Error("No readable text was found in this file.");
+    }
+
+    if (data.text.length > 100000) {
+      setError(
+        "The extracted text exceeds 100,000 characters. Please use a shorter transcript."
+      );
+      event.target.value = "";
+      return;
+    }
+
+    setTranscript(data.text);
+    setFileName(file.name);
+    setResult(null);
+    setError("");
+  } catch (err) {
+    setError(
+      err.message === "No readable text was found in this file."
+        ? err.message
+        : getApiError(err)
+    );
+    setFileName("");
+    event.target.value = "";
+  }
+}
+
 
   async function handleExtract() {
     if (!transcript.trim()) {
-      setError("Paste a meeting transcript or upload a .txt file first.");
+      setError(
+  "Paste a meeting transcript or upload a TXT, MD, PDF, or DOCX file first."
+);
       return;
     }
 
@@ -76,9 +120,15 @@ export default function ExtractMeeting() {
       }
 
       setResult({
-        summary: data.summary || "No summary was returned.",
-        tasks: data.tasks,
-      });
+  summary: data.summary || "No summary was returned.",
+  tasks: data.tasks,
+});
+
+setNotification(
+  `Extraction completed successfully — ${data.tasks.length} task${
+    data.tasks.length === 1 ? "" : "s"
+  } found.`
+);
     } catch (err) {
       setError(
         err.message?.includes("unexpected response")
@@ -90,11 +140,28 @@ export default function ExtractMeeting() {
     }
   }
 
-  function handleSaveTasks() {
-    if (!result?.tasks?.length) return;
-    addTasks(result.tasks);
-    setResult({ ...result, saved: true });
+  
+  async function handleSaveTasks() {
+    if (!result?.tasks?.length || saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      await addTasks(result.tasks);
+
+      setResult((current) =>
+        current ? { ...current, saved: true } : current
+      );
+
+      setNotification("Tasks saved successfully.");
+    } catch (err) {
+      setError(getApiError(err));
+    } finally {
+      setSaving(false);
+    }
   }
+
 
   function loadSample() {
     setTranscript(sampleTranscript);
@@ -114,6 +181,10 @@ export default function ExtractMeeting() {
 
   return (
     <div className="page fade-in">
+      <Toast
+  message={notification}
+  onClose={() => setNotification("")}
+/>
       <section className="page-heading">
         <div className="eyebrow"><Sparkles size={14} /> AI EXTRACTION</div>
         <h1>Extract meeting outcomes</h1>
@@ -136,14 +207,14 @@ export default function ExtractMeeting() {
             <input
               ref={fileRef}
               type="file"
-              accept=".txt,text/plain"
+              accept=".txt,.md,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               onChange={handleFileChange}
               hidden
             />
             <span className="upload-icon"><Upload size={21} /></span>
             <div className="upload-copy">
               <strong>{fileName || "Upload a transcript"}</strong>
-              <span>Plain text files (.txt), up to 1 MB</span>
+              <span>TXT, MD, PDF, or DOCX files, up to 1 MB</span>
             </div>
             <button
               type="button"
@@ -306,9 +377,26 @@ The team will test the release before deployment."
 
           <div className="results-actions">
             {result.tasks.length > 0 && !result.saved && (
-              <button className="button button-primary" onClick={handleSaveTasks}>
-                <CheckCircle2 size={17} /> Save tasks to workspace
-              </button>
+              
+<button
+  type="button"
+  className="button button-primary"
+  onClick={handleSaveTasks}
+  disabled={saving}
+>
+  {saving ? (
+    <>
+      <LoaderCircle className="spin" size={17} />
+      Saving tasks...
+    </>
+  ) : (
+    <>
+      <CheckCircle2 size={17} />
+      Save tasks to workspace
+    </>
+  )}
+</button>
+
             )}
 
             {result.saved && (
@@ -325,4 +413,4 @@ The team will test the release before deployment."
       )}
     </div>
   );
-}
+} 
