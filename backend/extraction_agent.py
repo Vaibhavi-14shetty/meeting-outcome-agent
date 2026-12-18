@@ -67,18 +67,77 @@ TRANSCRIPT:
 """
 
         raw_response = ""
+        max_attempts = 4
+
+        for attempt in range(max_attempts):
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.2,
+                    ),
+                )
+
+                raw_response = (response.text or "").strip()
+                break
+
+            except Exception as exc:
+                error_code = getattr(exc, "code", None)
+
+                if error_code is None:
+                    error_code = getattr(
+                        getattr(exc, "response", None),
+                        "status_code",
+                        None,
+                    )
+
+                error_text = str(exc).lower()
+
+                daily_quota_exhausted = error_code == 429 and (
+                    "per day" in error_text
+                    or "requestsperday" in error_text
+                    or "daily" in error_text
+                )
+
+                if daily_quota_exhausted:
+                    raise ValueError(
+                        "Gemini daily API quota has been exhausted. "
+                        "Please try again after the quota resets."
+                    ) from exc
+
+                is_temporary = error_code in {429, 500, 502, 503, 504} or any(
+                    marker in error_text
+                    for marker in (
+                        "resource_exhausted",
+                        "unavailable",
+                        "deadline_exceeded",
+                        "too many requests",
+                        "rate limit",
+                        "internal server error",
+                    )
+                )
+
+                if not is_temporary or attempt == max_attempts - 1:
+                    print(
+                        f"Gemini extraction failed after "
+                        f"{attempt + 1} attempt(s): "
+                        f"{type(exc).__name__}: {exc}"
+                    )
+                    raise
+
+                wait_time = 2 ** (attempt + 1)
+
+                print(
+                    f"Gemini temporarily unavailable. "
+                    f"Retrying in {wait_time} seconds "
+                    f"(attempt {attempt + 2}/{max_attempts})."
+                )
+
+                time.sleep(wait_time)
 
         try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.2,
-                ),
-            )
-
-            raw_response = (response.text or "").strip()
             data = json.loads(raw_response)
 
             if not isinstance(data, dict):
@@ -128,7 +187,3 @@ TRANSCRIPT:
             raise ValueError(
                 "Gemini returned invalid JSON. Try a clearer transcript."
             ) from exc
-
-        except Exception as exc:
-            print(f"Gemini extraction error: {type(exc).__name__}: {exc}")
-            raise
