@@ -1,13 +1,30 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load environment variables before importing database or routes.
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from database import initialize_database
 from routes import router
 from task_routes import task_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_database()
+    yield
+
 
 app = FastAPI(
     title="Meeting Outcome Executor Agent",
     description="Turn meeting transcripts into actionable tasks using Gemini AI.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -23,10 +40,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Existing Gemini extraction and file-upload endpoints.
 app.include_router(router)
-
-# New SQLite-backed task management endpoints.
 app.include_router(task_router)
 
 

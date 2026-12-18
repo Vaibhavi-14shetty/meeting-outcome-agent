@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8001";
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const API = axios.create({
   baseURL: API_BASE_URL,
@@ -31,19 +31,19 @@ export async function readTranscriptFile(file) {
   return response.data;
 }
 
-// Retrieve tasks stored in SQLite.
+// Retrieve tasks stored in PostgreSQL.
 export async function fetchTasks() {
   const response = await API.get("/tasks");
   return response.data.tasks;
 }
 
-// Save extracted tasks to SQLite.
+// Save extracted tasks to PostgreSQL.
 export async function saveTasks(tasks) {
   const response = await API.post("/tasks/bulk", { tasks });
   return response.data.tasks;
 }
 
-// Update a task's status in SQLite.
+// Update a task's status in PostgreSQL.
 export async function updateTaskStatusRequest(id, status) {
   const response = await API.patch(
     `/tasks/${encodeURIComponent(id)}`,
@@ -53,7 +53,7 @@ export async function updateTaskStatusRequest(id, status) {
   return response.data.task;
 }
 
-// Delete a task from SQLite.
+// Delete a task from PostgreSQL.
 export async function deleteTaskRequest(id) {
   const response = await API.delete(
     `/tasks/${encodeURIComponent(id)}`
@@ -62,7 +62,7 @@ export async function deleteTaskRequest(id) {
   return response.data;
 }
 
-// Clear all tasks from SQLite.
+// Clear all tasks from PostgreSQL.
 export async function clearTasksRequest() {
   const response = await API.delete("/tasks");
   return response.data;

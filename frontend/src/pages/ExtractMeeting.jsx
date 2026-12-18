@@ -18,6 +18,7 @@ import {
   readTranscriptFile,
   getApiError,
 } from "../api";
+
 import { useTasks } from "../context/TaskContext";
 
 const sampleTranscript = `Project planning meeting:
@@ -292,7 +293,33 @@ The team will test the release before deployment."
                 <ArrowRight size={17} />
               </>
             )}
-          </button>
+                    </button>
+
+{loading && (
+  <div
+    role="status"
+    aria-live="polite"
+    style={{
+      display: "flex",
+      alignItems: "center",
+      gap: "10px",
+      marginTop: "12px",
+      padding: "12px 14px",
+      borderRadius: "8px",
+      background: "rgba(99, 102, 241, 0.08)",
+      border: "1px solid rgba(99, 102, 241, 0.18)",
+      fontSize: "13px",
+    }}
+  >
+    <LoaderCircle className="spin" size={17} />
+    <span>
+      <strong>Analyzing transcript...</strong>
+      {" "}This may take 1–2 minutes. Please wait.
+    </span>
+  </div>
+)}
+
+
 
           <p className="privacy-note">
             <AlertCircle size={14} />

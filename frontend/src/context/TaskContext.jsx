@@ -20,7 +20,7 @@ import {
 const TaskContext = createContext(null);
 
 const STORAGE_KEY = "meeting_tasks";
-const MIGRATION_KEY = "meeting_tasks_sqlite_migrated_v1";
+const MIGRATION_KEY = "meeting_tasks_PostgreSQL_migrated_v1";
 
 const VALID_PRIORITIES = ["High", "Medium", "Low"];
 const VALID_STATUSES = ["Pending", "In Progress", "Completed"];
@@ -58,7 +58,7 @@ function readLegacyTasks() {
 }
 
 async function loadAndMigrateTasks() {
-  // SQLite is the source of truth.
+  // PostgreSQL is the source of truth.
   let databaseTasks = await fetchTasks();
 
   let migrationComplete = false;
@@ -75,7 +75,7 @@ async function loadAndMigrateTasks() {
       databaseTasks.map((task) => String(task.id))
     );
 
-    // Import only legacy tasks that are not already in SQLite.
+    // Import only legacy tasks that are not already in PostgreSQL.
     const tasksToMigrate = legacyTasks.filter(
       (task) => !task.id || !existingIds.has(String(task.id))
     );
@@ -114,7 +114,7 @@ export function TaskProvider({ children }) {
     } catch (err) {
       setError(
         err?.response?.data?.detail ||
-          "Could not load tasks from SQLite. Check that the backend is running."
+          "Could not load tasks from PostgreSQL. Check that the backend is running."
       );
       throw err;
     } finally {
@@ -141,7 +141,7 @@ export function TaskProvider({ children }) {
         if (active) {
           setError(
             err?.response?.data?.detail ||
-              "Could not load tasks from SQLite. Check that the backend is running."
+              "Could not load tasks from PostgreSQL. Check that the backend is running."
           );
         }
       })
@@ -174,7 +174,7 @@ export function TaskProvider({ children }) {
       return savedTasks;
     } catch (err) {
       setError(
-        err?.response?.data?.detail || "Could not save tasks to SQLite."
+        err?.response?.data?.detail || "Could not save tasks to PostgreSQL."
       );
       throw err;
     }

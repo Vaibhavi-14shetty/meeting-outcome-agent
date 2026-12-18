@@ -1,11 +1,10 @@
-from contextlib import contextmanager
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from database import get_connection, row_to_task
+from database import database_session, row_to_task
 
 task_router = APIRouter(
     prefix="/tasks",
@@ -14,17 +13,6 @@ task_router = APIRouter(
 
 Priority = Literal["High", "Medium", "Low"]
 TaskStatus = Literal["Pending", "In Progress", "Completed"]
-
-
-@contextmanager
-def database_session():
-    """Commit successful database operations and always close the connection."""
-    connection = get_connection()
-    try:
-        with connection:
-            yield connection
-    finally:
-        connection.close()
 
 
 class TaskCreate(BaseModel):
@@ -52,7 +40,7 @@ def get_tasks():
             """
             SELECT id, task, owner, deadline, priority, status
             FROM tasks
-            ORDER BY created_at DESC, rowid DESC
+            ORDER BY created_at DESC, id DESC
             """
         ).fetchall()
 
@@ -72,7 +60,7 @@ def save_tasks(body: BulkTaskCreate):
                 task_id = str(uuid4())
 
             existing = connection.execute(
-                "SELECT 1 FROM tasks WHERE id = ?",
+                "SELECT 1 FROM tasks WHERE id = %s",
                 (task_id,),
             ).fetchone()
 
@@ -82,7 +70,7 @@ def save_tasks(body: BulkTaskCreate):
             connection.execute(
                 """
                 INSERT INTO tasks (id, task, owner, deadline, priority, status)
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 """,
                 (
                     task_id,
@@ -105,10 +93,7 @@ def save_tasks(body: BulkTaskCreate):
                 }
             )
 
-    return {
-        "status": "success",
-        "tasks": saved_tasks,
-    }
+    return {"status": "success", "tasks": saved_tasks}
 
 
 @task_router.patch("/{task_id}")
@@ -116,21 +101,18 @@ def update_task_status(task_id: str, body: TaskStatusUpdate):
     """Update a task's status."""
     with database_session() as connection:
         result = connection.execute(
-            "UPDATE tasks SET status = ? WHERE id = ?",
+            "UPDATE tasks SET status = %s WHERE id = %s",
             (body.status, task_id),
         )
 
         if result.rowcount == 0:
-            raise HTTPException(
-                status_code=404,
-                detail="Task not found.",
-            )
+            raise HTTPException(status_code=404, detail="Task not found.")
 
         row = connection.execute(
             """
             SELECT id, task, owner, deadline, priority, status
             FROM tasks
-            WHERE id = ?
+            WHERE id = %s
             """,
             (task_id,),
         ).fetchone()
@@ -143,15 +125,12 @@ def delete_task(task_id: str):
     """Delete one task."""
     with database_session() as connection:
         result = connection.execute(
-            "DELETE FROM tasks WHERE id = ?",
+            "DELETE FROM tasks WHERE id = %s",
             (task_id,),
         )
 
         if result.rowcount == 0:
-            raise HTTPException(
-                status_code=404,
-                detail="Task not found.",
-            )
+            raise HTTPException(status_code=404, detail="Task not found.")
 
     return {
         "status": "success",
@@ -161,7 +140,7 @@ def delete_task(task_id: str):
 
 @task_router.delete("")
 def clear_tasks():
-    """Delete all saved tasks."""
+    """Delete all tasks."""
     with database_session() as connection:
         connection.execute("DELETE FROM tasks")
 

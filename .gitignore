@@ -22,7 +22,7 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# SQLite database files
+# PostgreSQL database files
 backend/tasks.db
 backend/*.db-shm
 backend/*.db-wal

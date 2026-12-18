@@ -1,14 +1,13 @@
 from io import BytesIO
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from docx import Document
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
-
 from extraction_agent import ExtractionAgent
+
 
 router = APIRouter(
     prefix="/extract",
@@ -106,7 +105,10 @@ async def read_file(file: UploadFile = File(...)):
     except Exception as exc:
         raise HTTPException(
             status_code=400,
-            detail="Could not read this document. Check that it is a valid, text-readable file.",
+            detail=(
+                "Could not read this document. Check that it is a valid, "
+                "text-readable file."
+            ),
         ) from exc
 
     if not text.strip():

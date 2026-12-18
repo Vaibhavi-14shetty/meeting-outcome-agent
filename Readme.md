@@ -12,8 +12,8 @@ An AI-powered meeting productivity application that transforms meeting transcrip
 - **Task Status Tracking:** Manage tasks using Pending, In Progress, and Completed statuses.
 - **Search and Filtering:** Search tasks by details and filter them by status.
 - **Dashboard:** View task statistics, completion progress, and recent action items.
-- **Persistent Database:** Store tasks in SQLite through the FastAPI backend.
-- **Legacy Task Migration:** Attempt to migrate previously saved browser tasks into SQLite.
+- **Persistent Database:** Store tasks in PostgreSQL through the FastAPI backend.
+- **Legacy Task Migration:** Attempt to migrate previously saved browser tasks into PostgreSQL.
 - **Responsive Interface:** Navigate between the dashboard, meeting extraction, and task management pages.
 
 ## Technology Stack
@@ -27,7 +27,7 @@ An AI-powered meeting productivity application that transforms meeting transcrip
 | Backend | Python, FastAPI, Uvicorn |
 | Data Validation | Pydantic |
 | AI Integration | Google Gemini API |
-| Database | SQLite |
+| Database | PostgreSQL |
 | Configuration | python-dotenv |
 
 ## Project Structure
@@ -105,16 +105,16 @@ Replace the placeholder with your own key. Never commit your real API key to ver
 Run this command from the project root:
 
 ```powershell
-.\backend\venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8001 --reload
+.\backend\venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 ```
 
 The local backend will be available at:
 
-- API base URL: http://127.0.0.1:8001
-- Interactive API documentation: http://127.0.0.1:8001/docs
-- Health endpoint, if enabled in the current backend: http://127.0.0.1:8001/health
+- API base URL: http://127.0.0.1:8000
+- Interactive API documentation: http://127.0.0.1:8000/docs
+- Health endpoint, if enabled in the current backend: http://127.0.0.1:8000/health
 
-The SQLite database is initialized by the backend. By default, `database.py` stores it at `backend/tasks.db`, unless `DATABASE_PATH` overrides that location.
+The application connects to a Supabase PostgreSQL database using the DATABASE_URL environment variable configured in backend/.env. The database table is initialized automatically by the backend.
 
 Keep the backend terminal running.
 
@@ -141,7 +141,7 @@ Keep both development servers running while using the application.
 3. Paste a meeting transcript or upload a supported transcript file.
 4. Start extraction to generate a summary and proposed action items.
 5. Review the extracted tasks, owners, deadlines, and priorities.
-6. Select **Save tasks to workspace** to persist the tasks in SQLite.
+6. Select **Save tasks to workspace** to persist the tasks in PostgreSQL.
 7. Open **Tasks** to search, filter, update statuses, or delete tasks.
 8. Return to the dashboard to review task statistics and progress.
 
@@ -149,7 +149,7 @@ Review AI-generated output before relying on it.
 
 ## API Endpoints
 
-The local API base URL is `http://127.0.0.1:8001`.
+The local API base URL is `http://127.0.0.1:8000`.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -183,13 +183,13 @@ Request:
 GET /tasks
 ```
 
-The response contains the tasks currently stored in the SQLite database.
+The response contains the tasks currently stored in the PostgreSQL database.
 
 ## Database and Persistence
 
-The application uses SQLite for task persistence, with FastAPI providing the API layer between the frontend and database.
+The application uses PostgreSQL for task persistence, with FastAPI providing the API layer between the frontend and database.
 
-- Tasks are stored in a local SQLite database file.
+- Tasks are stored in a Supabase PostgreSQL database.
 - Task creation, retrieval, status updates, and deletion use backend API endpoints.
 - Task records persist across page refreshes and backend restarts, as verified during local testing.
 - The application includes a migration mechanism for legacy tasks previously stored in browser `localStorage`.
@@ -210,8 +210,8 @@ The database file should generally not be committed to Git. Ensure the project `
 - AI-generated summaries, owners, deadlines, and priorities may require manual review.
 - A valid Gemini API key and network access to the AI service are required for extraction.
 - The current application does not implement authentication or multi-user collaboration.
-- Local SQLite persistence does not automatically synchronize data across separate deployments or databases.
-- Production deployment requires correct CORS configuration, environment variables, and persistent storage for the SQLite database.
+- Local PostgreSQL persistence does not automatically synchronize data across separate deployments or databases.
+- Production deployment requires correct CORS configuration, environment variables, and persistent storage for the PostgreSQL database.
 
 ## Future Improvements
 

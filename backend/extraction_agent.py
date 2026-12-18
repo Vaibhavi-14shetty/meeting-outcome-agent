@@ -1,9 +1,11 @@
 import json
 import os
+import time
 from pathlib import Path
 
-import google.generativeai as genai
 from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -18,8 +20,8 @@ class ExtractionAgent:
                 "GEMINI_API_KEY is missing. Add your valid key to backend/.env."
             )
 
-        genai.configure(api_key=api_key)
-        self.model = genai.GenerativeModel("gemini-3.8-flash")
+        self.client = genai.Client(api_key=api_key)
+        self.model = "gemini-3.8-flash"
 
     def extract(self, transcript: str) -> dict:
         if not transcript.strip():
@@ -67,28 +69,30 @@ TRANSCRIPT:
         raw_response = ""
 
         try:
-            response = self.model.generate_content(prompt)
-            raw_response = (getattr(response, "text", None) or "").strip()
+            response = self.client.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.2,
+                ),
+            )
 
-            if raw_response.startswith("```"):
-                raw_response = (
-                    raw_response.removeprefix("```json")
-                    .removeprefix("```")
-                    .removesuffix("```")
-                    .strip()
-                )
-
+            raw_response = (response.text or "").strip()
             data = json.loads(raw_response)
 
             if not isinstance(data, dict):
                 raise ValueError("Gemini returned an unexpected response format.")
 
-            if not isinstance(data.get("tasks", []), list):
+            if not isinstance(data.get("summary"), str):
+                raise ValueError("Gemini returned an invalid summary.")
+
+            if not isinstance(data.get("tasks"), list):
                 raise ValueError("Gemini returned an invalid tasks list.")
 
             tasks = []
 
-            for item in data.get("tasks", []):
+            for item in data["tasks"]:
                 if not isinstance(item, dict):
                     continue
 
@@ -114,15 +118,12 @@ TRANSCRIPT:
                 )
 
             return {
-                "summary": str(data.get("summary", "")).strip(),
+                "summary": data["summary"].strip(),
                 "tasks": tasks,
             }
 
         except json.JSONDecodeError as exc:
-            print(
-                "Gemini returned invalid JSON:",
-                raw_response[:1200],
-            )
+            print("Gemini returned invalid JSON:", raw_response[:1200])
 
             raise ValueError(
                 "Gemini returned invalid JSON. Try a clearer transcript."
